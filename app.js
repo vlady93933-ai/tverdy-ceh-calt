@@ -1,432 +1,623 @@
-let currentRegion = "RB";
-let currentTitle = "";
-let currentItems = [];
-let tg = window.Telegram ? window.Telegram.WebApp : null;
-
+const tg = window.Telegram ? window.Telegram.WebApp : null;
 if (tg) {
   tg.ready();
   tg.expand();
 }
 
-window.addEventListener("DOMContentLoaded", () => {
-  const badge = document.getElementById("modeBadge");
-  if (!APP_CONFIG.ENABLE_PAYWALL) {
-    badge.textContent = "БЕТА-ТЕСТ: БЕСПЛАТНО";
-    badge.className = "badge badge-beta";
-  } else {
-    badge.textContent = "PRO · СН / СП";
-    badge.className = "badge badge-pro";
+let currentRegion = 'BY';
+let currentTab = 'concrete';
+let currentItems = [];
+let currentNote = '';
+let currentNormTitle = '';
+let freeRunsUsed = parseInt(localStorage.getItem('tc_free_runs') || '0', 10);
+let isProUnlocked = localStorage.getItem('tc_pro_unlocked') === 'true';
+
+function initApp() {
+  const badge = document.getElementById('statusBadge');
+  if (badge) {
+    if (!APP_CONFIG.ENABLE_PAYWALL) {
+      badge.textContent = 'БЕТА-ТЕСТ: БЕСПЛАТНО';
+      badge.className = 'badge badge-free';
+    } else if (isProUnlocked) {
+      badge.textContent = 'PRO ДОСТУП АКТИВЕН';
+      badge.className = 'badge badge-pro';
+    } else {
+      const left = Math.max(0, APP_CONFIG.FREE_LIMIT - freeRunsUsed);
+      badge.textContent = `БЕСПЛАТНЫХ РАСЧЁТОВ: ${left}`;
+      badge.className = 'badge badge-limit';
+    }
   }
-});
+  renderForm();
+}
 
 function setRegion(reg) {
   currentRegion = reg;
-  document.getElementById("btnRB").classList.toggle("active", reg === "RB");
-  document.getElementById("btnRF").classList.toggle("active", reg === "RF");
-  document.querySelectorAll(".cur-label").forEach(el => el.textContent = NORMS_DB[reg].currency);
+  document.getElementById('btnBY').classList.toggle('active', reg === 'BY');
+  document.getElementById('btnRF').classList.toggle('active', reg === 'RF');
+  renderForm();
+  document.getElementById('resultCard').style.display = 'none';
 }
 
-function switchTab(tabId, btn) {
-  document.querySelectorAll(".calc-section").forEach(s => s.classList.remove("active"));
-  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-  document.getElementById("tab-" + tabId).classList.add("active");
-  btn.classList.add("active");
+function setTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+  renderForm();
+  document.getElementById('resultCard').style.display = 'none';
 }
 
-function checkAccessAndRun(calcFn) {
-  if (!APP_CONFIG.ENABLE_PAYWALL) {
-    calcFn();
-    return;
+function renderForm() {
+  const container = document.getElementById('formContainer');
+  if (!container) return;
+
+  if (currentTab === 'concrete') {
+    container.innerHTML = `
+      <h3>1. Бетон и фундаменты</h3>
+      <div class="field">
+        <label>Тип конструкции</label>
+        <select id="c_type">
+          <option value="strip">Ленточный фундамент</option>
+          <option value="slab">Монолитная плита</option>
+          <option value="piles">Буронабивные / забивные сваи (комплект)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Длина / периметр (м)</label>
+        <input type="number" id="c_len" value="32" step="0.1">
+      </div>
+      <div class="field">
+        <label>Ширина ленты / плиты (м)</label>
+        <input type="number" id="c_wid" value="0.4" step="0.05">
+      </div>
+      <div class="field">
+        <label>Высота / толщина (м)</label>
+        <input type="number" id="c_hei" value="0.8" step="0.05">
+      </div>
+      <div class="field">
+        <label>Диаметр арматуры (мм)</label>
+        <select id="c_dia">
+          <option value="12">Ø 12 мм (А500С)</option>
+          <option value="10">Ø 10 мм (А500С)</option>
+          <option value="14">Ø 14 мм (А500С)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Сезон бетонирования</label>
+        <select id="c_season">
+          <option value="summer">Лето (выше +5 °C)</option>
+          <option value="winter">Зима (ниже +5 °C, прогрев / ПМД)</option>
+        </select>
+      </div>
+    `;
+  } else if (currentTab === 'masonry') {
+    container.innerHTML = `
+      <h3>2. Стены и кладка</h3>
+      <div class="field">
+        <label>Материал стен</label>
+        <select id="m_type">
+          <option value="gas">Газосиликатный блок (на клей)</option>
+          <option value="brick">Кирпич рядовой / полнотелый (на раствор)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Периметр стен (м)</label>
+        <input type="number" id="m_perim" value="36" step="0.5">
+      </div>
+      <div class="field">
+        <label>Высота этажа (м)</label>
+        <input type="number" id="m_hei" value="2.8" step="0.1">
+      </div>
+      <div class="field">
+        <label>Толщина стены (м)</label>
+        <input type="number" id="m_thick" value="0.3" step="0.05">
+      </div>
+      <div class="field">
+        <label>Площадь проёмов: окна и двери (м²)</label>
+        <input type="number" id="m_open" value="8.5" step="0.5">
+      </div>
+    `;
+  } else if (currentTab === 'frame') {
+    container.innerHTML = `
+      <h3>3. Дерево, каркасы и полы по лагам</h3>
+      <div class="field">
+        <label>Тип конструкции</label>
+        <select id="f_type">
+          <option value="walls">Каркасные стены (с утеплением)</option>
+          <option value="floor">Перекрытие / пол по лагам</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Длина постройки / помещения (м)</label>
+        <input type="number" id="f_len" value="8" step="0.1">
+      </div>
+      <div class="field">
+        <label>Ширина / высота стен (м)</label>
+        <input type="number" id="f_wid" value="4" step="0.1">
+      </div>
+      <div class="field">
+        <label>Шаг стоек / лаг (мм)</label>
+        <select id="f_step">
+          <option value="600">600 мм (под стандартный утеплитель)</option>
+          <option value="400">400 мм (усиленный шаг)</option>
+          <option value="300">300 мм (под тяжёлый настил)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Сечение доски</label>
+        <select id="f_sec">
+          <option value="150x50">50 × 150 мм</option>
+          <option value="200x50">50 × 200 мм</option>
+          <option value="100x50">50 × 100 мм</option>
+        </select>
+      </div>
+    `;
+  } else if (currentTab === 'roof') {
+    container.innerHTML = `
+      <h3>4. Кровля и стропильная система</h3>
+      <div class="field">
+        <label>Тип крыши</label>
+        <select id="r_type">
+          <option value="gable">Двускатная</option>
+          <option value="single">Односкатная</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Длина по коньку (м)</label>
+        <input type="number" id="r_len" value="9" step="0.1">
+      </div>
+      <div class="field">
+        <label>Ширина одного ската (м)</label>
+        <input type="number" id="r_wid" value="4.2" step="0.1">
+      </div>
+      <div class="field">
+        <label>Покрытие</label>
+        <select id="r_mat">
+          <option value="proflist">Профлист / Металлочерепица</option>
+          <option value="soft">Гибкая черепица (с ОСП)</option>
+        </select>
+      </div>
+    `;
+  } else if (currentTab === 'finish') {
+    container.innerHTML = `
+      <h3>5. Отделка и черновые работы</h3>
+      <div class="field">
+        <label>Вид работ</label>
+        <select id="o_type">
+          <option value="screed">Цементно-песчаная стяжка пола</option>
+          <option value="plaster">Гипсовая штукатурка стен по маякам</option>
+          <option value="gkl">Облицовка стен ГКЛ на металлокаркасе</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Площадь пола / стен (м²)</label>
+        <input type="number" id="o_area" value="45" step="1">
+      </div>
+      <div class="field">
+        <label>Средняя толщина слоя (мм)</label>
+        <input type="number" id="o_thick" value="50" step="5">
+      </div>
+    `;
   }
-  const isPro = localStorage.getItem("tverdy_ceh_pro") === "1";
-  let used = parseInt(localStorage.getItem("tverdy_ceh_used") || "0", 10);
-  if (isPro || used < APP_CONFIG.FREE_LIMIT) {
-    localStorage.setItem("tverdy_ceh_used", String(used + 1));
-    calcFn();
-  } else {
-    document.getElementById("paywallModal").classList.remove("hidden");
+}
+
+function calculate() {
+  if (APP_CONFIG.ENABLE_PAYWALL && !isProUnlocked) {
+    if (freeRunsUsed >= APP_CONFIG.FREE_LIMIT) {
+      openPaywall();
+      return;
+    }
+    freeRunsUsed += 1;
+    localStorage.setItem('tc_free_runs', String(freeRunsUsed));
+    initApp();
   }
-}
 
-function closePaywall() {
-  document.getElementById("paywallModal").classList.add("hidden");
-}
+  const db = NORMS_DB[currentRegion];
+  const p = db.prices;
+  currentItems = [];
 
-function buyStars(plan, stars) {
-  if (tg && tg.sendData) {
-    tg.sendData(JSON.stringify({ action: "buy_stars", plan: plan, stars: stars }));
-  } else {
-    alert("Для оплаты через Telegram Stars откройте приложение внутри бота в Telegram.");
+  if (currentTab === 'concrete') {
+    const type = document.getElementById('c_type').value;
+    const len = parseFloat(document.getElementById('c_len').value) || 0;
+    const wid = parseFloat(document.getElementById('c_wid').value) || 0;
+    const hei = parseFloat(document.getElementById('c_hei').value) || 0;
+    const dia = parseInt(document.getElementById('c_dia').value, 10) || 12;
+    const season = document.getElementById('c_season').value;
+
+    const rawVol = len * wid * hei;
+    const vol = +(rawVol * 1.03).toFixed(2);
+    const weightPerM = dia === 10 ? 0.617 : (dia === 14 ? 1.21 : 0.888);
+    const barsCount = type === 'slab' ? Math.ceil(len / 0.2) * 2 + Math.ceil(wid / 0.2) * 2 : 4;
+    const rebarLen = type === 'slab'
+      ? (Math.ceil(len / 0.2) * wid + Math.ceil(wid / 0.2) * len) * 2 * 1.08
+      : len * barsCount * 1.12;
+    const rebarTons = +((rebarLen * weightPerM) / 1000).toFixed(3);
+    const wireKg = +(rebarTons * 12.5).toFixed(1);
+    const boardM3 = type === 'slab' ? +((len + wid) * 2 * hei * 0.03 * 1.1).toFixed(2) : +(len * 2 * hei * 0.03 * 1.1).toFixed(2);
+
+    currentItems.push({ name: 'Бетон товарный В20/В25 (с запасом 3%)', unit: 'м³', qty: vol, price: p.concrete_m3 });
+    currentItems.push({ name: `Арматура А500С Ø${dia} мм (с нахлёстом 40d)`, unit: 'т', qty: rebarTons, price: p.rebar_t });
+    currentItems.push({ name: 'Проволока вязальная + фиксаторы', unit: 'кг', qty: wireKg, price: p.wire_kg });
+    currentItems.push({ name: 'Пиломатериал на опалубку (обрезной)', unit: 'м³', qty: boardM3, price: p.board_m3 });
+    if (season === 'winter') {
+      const pnsvM = Math.ceil(vol * 55);
+      currentItems.push({ name: 'Кабель прогрева ПНСВ 1.2 + ПМД', unit: 'м', qty: pnsvM, price: p.pnsv_m });
+    }
+    currentItems.push({ name: 'Комплекс работ (опалубка, армирование, приёмка)', unit: 'м³', qty: vol, price: p.work_concrete });
+    currentItems.push({ name: 'Доставка / автобетононасос', unit: 'усл.', qty: 1, price: 0 });
+
+    currentNormTitle = db.norms.concrete;
+    currentNote = season === 'winter'
+      ? 'Контроль прораба (ЗИМА): Обязателен прогрев бетона до набора 50% марочной прочности. Защитный слой арматуры — не менее 40 мм.'
+      : 'Контроль прораба: Защитный слой бетона при наличии подготовки — не менее 40 мм (без подготовки — 70 мм). Обязательно глубинное вибрирование при укладке.';
+
+  } else if (currentTab === 'masonry') {
+    const type = document.getElementById('m_type').value;
+    const perim = parseFloat(document.getElementById('m_perim').value) || 0;
+    const hei = parseFloat(document.getElementById('m_hei').value) || 0;
+    const thick = parseFloat(document.getElementById('m_thick').value) || 0;
+    const open = parseFloat(document.getElementById('m_open').value) || 0;
+
+    const area = Math.max(0, perim * hei - open);
+    const vol = +(area * thick * 1.03).toFixed(2);
+
+    if (type === 'gas') {
+      const bags = Math.ceil(vol * 1.1);
+      const meshM = Math.ceil(perim * Math.floor(hei / 0.75));
+      currentItems.push({ name: 'Блок газосиликатный D500 (с учётом боя 3%)', unit: 'м³', qty: vol, price: p.gasblock_m3 });
+      currentItems.push({ name: 'Клей для газосиликата (мешок 25 кг)', unit: 'шт.', qty: bags, price: p.glue_bag });
+      currentItems.push({ name: 'Армирование кладки (сетка / стержень)', unit: 'м.п.', qty: meshM, price: p.mesh_m });
+      currentItems.push({ name: 'Кладка стен из газосиликатных блоков', unit: 'м³', qty: vol, price: p.work_masonry });
+    } else {
+      const bricks = Math.ceil(vol * 395);
+      const bags = Math.ceil(vol * 4.5);
+      currentItems.push({ name: 'Кирпич рядовой полнотелый (с учётом боя)', unit: 'шт.', qty: bricks, price: p.brick_pcs });
+      currentItems.push({ name: 'Кладочная смесь М150 (мешок 25 кг)', unit: 'шт.', qty: bags, price: p.glue_bag });
+      currentItems.push({ name: 'Кладка кирпичных стен', unit: 'м³', qty: vol, price: p.work_masonry * 1.35 });
+    }
+    currentNormTitle = db.norms.masonry;
+    currentNote = 'Контроль прораба: Обязательна отсечная гидроизоляция по обрезу фундамента. Армирование 1-го ряда и подоконных зон обязательно.';
+
+  } else if (currentTab === 'frame') {
+    const type = document.getElementById('f_type').value;
+    const len = parseFloat(document.getElementById('f_len').value) || 0;
+    const wid = parseFloat(document.getElementById('f_wid').value) || 0;
+    const step = (parseInt(document.getElementById('f_step').value, 10) || 600) / 1000;
+    const sec = document.getElementById('f_sec').value;
+
+    const secArea = sec === '200x50' ? 0.01 : (sec === '100x50' ? 0.005 : 0.0075);
+    const thickIns = sec === '200x50' ? 0.2 : (sec === '100x50' ? 0.1 : 0.15);
+
+    let area = 0;
+    let totalLinearM = 0;
+    if (type === 'walls') {
+      const perim = (len + wid) * 2;
+      area = +(perim * 2.7).toFixed(1);
+      const racks = Math.ceil(perim / step) + 6;
+      totalLinearM = (racks * 2.7 + perim * 3) * 1.12;
+    } else {
+      area = +(len * wid).toFixed(1);
+      const joists = Math.ceil(len / step) + 1;
+      totalLinearM = (joists * wid + (len + wid) * 2) * 1.12;
+    }
+
+    const boardM3 = +(totalLinearM * secArea).toFixed(2);
+    const insM3 = +(area * thickIns * 1.05).toFixed(2);
+    const membraneM2 = Math.ceil(area * 2.15);
+    const fastenersKg = Math.ceil(boardM3 * 6.5);
+
+    currentItems.push({ name: `Доска обрезная ${sec} (с коэф. раскроя 1.12)`, unit: 'м³', qty: boardM3, price: p.board_m3 });
+    currentItems.push({ name: `Утеплитель базальтовый (${thickIns * 1000} мм)`, unit: 'м³', qty: insM3, price: p.insulation_m3 });
+    currentItems.push({ name: 'Плёнки (пароизоляция + ветровлагозащита)', unit: 'м²', qty: membraneM2, price: p.membrane_m2 });
+    currentItems.push({ name: 'Крепёж (гвозди ершёные, саморезы, уголки)', unit: 'кг', qty: fastenersKg, price: p.fasteners_kg });
+    currentItems.push({ name: 'Монтаж каркаса, утепление и плёнки', unit: 'м²', qty: area, price: p.work_frame });
+
+    currentNormTitle = db.norms.frame;
+    currentNote = 'Контроль прораба: Пиломатериал камерной сушки или антисептирование. Проклейка всех стыков пароизоляции специализированным скотчем обязательна.';
+
+  } else if (currentTab === 'roof') {
+    const type = document.getElementById('r_type').value;
+    const len = parseFloat(document.getElementById('r_len').value) || 0;
+    const wid = parseFloat(document.getElementById('r_wid').value) || 0;
+    const mat = document.getElementById('r_mat').value;
+
+    const mult = type === 'gable' ? 2 : 1;
+    const area = +(len * wid * mult).toFixed(1);
+    const coverArea = +(area * 1.12).toFixed(1);
+    const raftersCount = (Math.ceil(len / 0.6) + 1) * mult;
+    const boardM3 = +((raftersCount * wid * 0.0075 + area * 0.015) * 1.1).toFixed(2);
+    const membraneM2 = Math.ceil(area * 1.15);
+
+    currentItems.push({
+      name: mat === 'proflist' ? 'Профлист / Металлочерепица (с нахлёстом)' : 'Гибкая черепица + подкладочный ковёр',
+      unit: 'м²',
+      qty: coverArea,
+      price: p.roof_m2
+    });
+    currentItems.push({ name: 'Стропила + обрешётка + контробрешётка', unit: 'м³', qty: boardM3, price: p.board_m3 });
+    currentItems.push({ name: 'Гидро-ветрозащитная мембрана', unit: 'м²', qty: membraneM2, price: p.membrane_m2 });
+    currentItems.push({ name: 'Кровельные саморезы и доборные планки', unit: 'компл.', qty: Math.ceil(area / 10), price: p.roof_acc });
+    currentItems.push({ name: 'Монтаж стропильной системы и кровли', unit: 'м²', qty: area, price: p.work_roof });
+
+    currentNormTitle = db.norms.roof;
+    currentNote = 'Контроль прораба: Обязателен вентзазор 50 мм по контробрешётке. Капельник конденсата выводится строго в водосточный жёлоб.';
+
+  } else if (currentTab === 'finish') {
+    const type = document.getElementById('o_type').value;
+    const area = parseFloat(document.getElementById('o_area').value) || 0;
+    const thick = parseFloat(document.getElementById('o_thick').value) || 0;
+
+    if (type === 'screed') {
+      const bags = Math.ceil((area * thick * 1.9) / 25);
+      const primerL = Math.ceil(area * 0.25);
+      currentItems.push({ name: 'Смесь для стяжки М150/М200 (мешок 25 кг)', unit: 'шт.', qty: bags, price: p.screed_bag });
+      currentItems.push({ name: 'Грунтовка глубокого проникновения + демпфер', unit: 'л', qty: primerL, price: p.primer_l });
+      currentItems.push({ name: 'Устройство стяжки по маякам', unit: 'м²', qty: area, price: p.work_screed });
+    } else if (type === 'plaster') {
+      const bags = Math.ceil((area * thick * 0.9) / 30);
+      const primerL = Math.ceil(area * 0.3);
+      currentItems.push({ name: 'Штукатурка гипсовая (мешок 30 кг)', unit: 'шт.', qty: bags, price: p.plaster_bag });
+      currentItems.push({ name: 'Грунтовка + маяки штукатурные', unit: 'л', qty: primerL, price: p.primer_l });
+      currentItems.push({ name: 'Штукатурка стен по маякам', unit: 'м²', qty: area, price: p.work_plaster });
+    } else {
+      const sheets = Math.ceil((area / 3) * 1.08);
+      const profM = Math.ceil(area * 2.8);
+      currentItems.push({ name: 'Лист ГКЛ 2500×1200×12.5 мм', unit: 'шт.', qty: sheets, price: p.gkl_sheet });
+      currentItems.push({ name: 'Профиль ПП 60×27 / ПН 28×27 + подвесы', unit: 'м.п.', qty: profM, price: p.profile_m });
+      currentItems.push({ name: 'Монтаж каркаса и обшивка ГКЛ', unit: 'м²', qty: area, price: p.work_gkl });
+    }
+    currentNormTitle = db.norms.finish;
+    currentNote = 'Контроль прораба: Обеспыливание и грунтование основания перед нанесением. При толщине гипсовой штукатурки свыше 30 мм — армирование сеткой.';
   }
+
+  document.getElementById('normRef').textContent = `Основание: ${currentNormTitle}`;
+  document.getElementById('foremanNote').textContent = currentNote;
+  renderTable();
+  const resCard = document.getElementById('resultCard');
+  resCard.style.display = 'block';
+  resCard.scrollIntoView({ behavior: 'smooth' });
 }
 
-function showResult(title, normKey, items, note) {
-  currentTitle = title;
-  currentItems = items;
-  document.getElementById("normRef").textContent = "Нормы: " + NORMS_DB[currentRegion].norms[normKey];
-  document.getElementById("foremanNote").innerHTML = "<strong>Контроль прораба:</strong> " + note;
-  document.getElementById("resultBlock").classList.remove("hidden");
-  renderEstimateTable();
-  document.getElementById("resultBlock").scrollIntoView({ behavior: "smooth" });
-}
+function renderTable() {
+  const tbody = document.getElementById('estimateBody');
+  const curr = NORMS_DB[currentRegion].currency;
+  document.getElementById('thCurrency').textContent = `Цена (${curr})`;
 
-function renderEstimateTable() {
-  const tbody = document.getElementById("estimateBody");
-  tbody.innerHTML = "";
-  let baseSum = 0;
-
+  tbody.innerHTML = '';
   currentItems.forEach((item, idx) => {
-    const rowSum = +(item.qty * item.price).toFixed(2);
-    baseSum += rowSum;
-    const tr = document.createElement("tr");
+    const sum = +(item.qty * item.price).toFixed(2);
+    const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td><input type="text" value="${item.name}" onchange="updateItem(${idx}, 'name', this.value)" /></td>
-      <td>${item.unit}</td>
-      <td><input class="num-inp" type="number" step="0.01" value="${item.qty}" onchange="updateItem(${idx}, 'qty', parseFloat(this.value)||0)" /></td>
-      <td><input class="num-inp" type="number" step="0.01" value="${item.price}" onchange="updateItem(${idx}, 'price', parseFloat(this.value)||0)" /></td>
-      <td><strong>${rowSum.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
-      <td><button class="del-btn" onclick="removeItem(${idx})">✕</button></td>
+      <td><input type="text" class="tbl-input name-inp" value="${item.name}" onchange="updateItem(${idx}, 'name', this.value)"></td>
+      <td class="unit-cell">${item.unit}</td>
+      <td><input type="number" class="tbl-input num-inp" value="${item.qty}" step="0.01" onchange="updateItem(${idx}, 'qty', this.value)"></td>
+      <td><input type="number" class="tbl-input num-inp" value="${item.price}" step="0.1" onchange="updateItem(${idx}, 'price', this.value)"></td>
+      <td class="sum-cell">${sum.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+      <td><button class="del-btn" onclick="deleteItem(${idx})">×</button></td>
     `;
     tbody.appendChild(tr);
   });
 
-  const markup = parseFloat(document.getElementById("markupPercent").value) || 0;
-  const clientSum = baseSum * (1 + markup / 100);
-
-  document.getElementById("baseTotal").textContent = baseSum.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  document.getElementById("clientTotal").textContent = clientSum.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  recalcTotals();
 }
 
 function updateItem(idx, field, val) {
-  currentItems[idx][field] = val;
-  renderEstimateTable();
+  if (field === 'name') {
+    currentItems[idx].name = val;
+  } else {
+    currentItems[idx][field] = parseFloat(val) || 0;
+  }
+  renderTable();
 }
 
-function removeItem(idx) {
+function deleteItem(idx) {
   currentItems.splice(idx, 1);
-  renderEstimateTable();
+  renderTable();
 }
 
 function addCustomRow() {
-  currentItems.push({ name: "Дополнительные работы / доставка", unit: "усл.", qty: 1, price: 0 });
-  renderEstimateTable();
+  currentItems.push({ name: 'Дополнительные работы / материал', unit: 'шт.', qty: 1, price: 0 });
+  renderTable();
 }
 
-// 1. БЕТОН И ФУНДАМЕНТЫ
-function calcConcrete() {
-  checkAccessAndRun(() => {
-    const p = NORMS_DB[currentRegion].prices;
-    const type = document.getElementById("c_type").value;
-    const L = parseFloat(document.getElementById("c_len").value) || 0;
-    const W = parseFloat(document.getElementById("c_wid").value) || 0;
-    const H = parseFloat(document.getElementById("c_hei").value) || 0;
-    const d = document.getElementById("c_rebar").value;
-    const season = document.getElementById("c_season").value;
+function recalcTotals() {
+  const curr = NORMS_DB[currentRegion].currency;
+  const markup = parseFloat(document.getElementById('markupPct').value) || 0;
+  const baseTotal = currentItems.reduce((acc, it) => acc + it.qty * it.price, 0);
+  const clientTotal = baseTotal * (1 + markup / 100);
 
-    let volRaw = L * W * H;
-    let formworkArea = 2 * L * H;
-    let rebarMeters = L * 4 * 1.12 + (L / 0.4) * (2 * (W + H)); // продольная с нахлёстом 40d + хомуты шаг 400 мм
-
-    if (type === "slab") {
-      volRaw = L * W * H;
-      formworkArea = 2 * (L + W) * H;
-      rebarMeters = ((L / 0.2 + 1) * W + (W / 0.2 + 1) * L) * 2 * 1.12; // 2 сетки шаг 200x200 мм
-    } else if (type === "piles") {
-      // L здесь как кол-во свай, W как диаметр (м), H как глубина (м)
-      const count = Math.max(1, Math.round(L));
-      volRaw = count * Math.PI * Math.pow(W / 2, 2) * H;
-      formworkArea = 0;
-      rebarMeters = count * (H * 4 + (H / 0.3) * (Math.PI * (W - 0.08)));
-    }
-
-    const vol = +(volRaw * 1.03).toFixed(2); // +3% тех. запас на уплотнение по СП/СН
-    const rebarTons = +((rebarMeters * REBAR_WEIGHT[d]) / 1000).toFixed(3);
-    const wireKg = +(rebarTons * 12.5).toFixed(1); // 12.5 кг/т по НРР/ГЭСН
-    const formworkM3 = +(formworkArea * 0.032).toFixed(2);
-
-    const items = [
-      { name: "Бетон товарный В20/В25 (с запасом 3% на уплотнение)", unit: "м³", qty: vol, price: p.concrete_m3 },
-      { name: `Арматура А500С Ø${d} мм (с учётом перепуска 40d и хомутов)`, unit: "т", qty: rebarTons, price: p.rebar_t },
-      { name: "Проволока вязальная Ø1.2 мм + фиксаторы защитного слоя", unit: "кг", qty: wireKg, price: p.wire_kg },
-      { name: "Пиломатериал и крепёж для опалубки (оборачиваемость)", unit: "м³", qty: formworkM3, price: p.formwork_m3 },
-      { name: "Комплекс работ по устройству фундамента", unit: "м³", qty: vol, price: p.work_concrete_m3 }
-    ];
-
-    let note = "Защитный слой бетона при наличии подготовки — не менее 40 мм (без подготовки — 70 мм). Обязательно глубинное вибрирование при укладке.";
-    if (season === "winter") {
-      const pnsv = Math.round(vol * 55);
-      items.splice(4, 0, { name: "Кабель прогрева бетона ПНСВ 1.2 мм", unit: "м.п.", qty: pnsv, price: p.pnsv_m });
-      note = "Зимнее бетонирование (ниже +5 °C): заложен прогрев кабелем ПНСВ (~55 м/м³). Не допускайте замораживания бетона до набора критической прочности 50% от марочной!";
-    }
-
-    showResult("Смета: Бетонные и фундаментные работы", "concrete", items, note);
-  });
+  document.getElementById('baseTotal').textContent = `${baseTotal.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curr}`;
+  document.getElementById('clientTotal').textContent = `${clientTotal.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curr}`;
 }
 
-// 2. СТЕНЫ И КЛАДКА
-function calcMasonry() {
-  checkAccessAndRun(() => {
-    const p = NORMS_DB[currentRegion].prices;
-    const mat = document.getElementById("m_mat").value;
-    const perim = parseFloat(document.getElementById("m_perim").value) || 0;
-    const hei = parseFloat(document.getElementById("m_hei").value) || 0;
-    const thick = parseFloat(document.getElementById("m_thick").value) || 0;
-    const open = parseFloat(document.getElementById("m_open").value) || 0;
-
-    const netArea = Math.max(0, perim * hei - open);
-    const vol = +(netArea * thick * 1.03).toFixed(2); // +3% нормативный бой/подрезка
-
-    let items = [];
-    if (mat === "gas") {
-      const glueBags = Math.ceil(vol * 1.15); // ~25-28 кг/м3 -> 1.15 мешка 25 кг
-      items = [
-        { name: "Блок газосиликатный стеновой D500 (с запасом 3% на бой)", unit: "м³", qty: vol, price: p.gas_block_m3 },
-        { name: "Клей тонкошовный для ячеистого бетона (мешок 25 кг)", unit: "меш.", qty: glueBags, price: p.glue_bag },
-        { name: "Кладочные работы (с армированием 1-го и подоконного рядов)", unit: "м³", qty: vol, price: p.work_masonry_m3 }
-      ];
-    } else {
-      const bricks = Math.ceil(vol * 400); // ~400 шт/м3 с учётом швов
-      const mortarBags = Math.ceil(vol * 10);
-      items = [
-        { name: "Кирпич рядовой полнотелый / пустотелый (с учётом боя)", unit: "шт.", qty: bricks, price: p.brick_pcs },
-        { name: "Кладочная смесь М150 (мешок 25 кг)", unit: "меш.", qty: mortarBags, price: p.mortar_bag },
-        { name: "Кладочные работы с армированием сеткой", unit: "м³", qty: vol, price: p.work_masonry_m3 }
-      ];
-    }
-
-    const note = "Обязательно гидроизолировать первый ряд от фундамента (рубероид/гидростеклоизол в 2 слоя) и армировать каждый 3–4-й ряд + подоконные зоны.";
-    showResult("Смета: Кладочные работы", "masonry", items, note);
-  });
-}
-
-// 3. ДЕРЕВО И КАРКАСЫ
-function calcWood() {
-  checkAccessAndRun(() => {
-    const p = NORMS_DB[currentRegion].prices;
-    const type = document.getElementById("w_type").value;
-    const len = parseFloat(document.getElementById("w_len").value) || 0;
-    const wid = parseFloat(document.getElementById("w_wid").value) || 0;
-    const stepMm = parseFloat(document.getElementById("w_step").value) || 600;
-    const sec = document.getElementById("w_sec").value;
-
-    const [bMm, hMm] = sec.split("x").map(Number);
-    const stepM = stepMm / 1000;
-    const area = +(len * wid).toFixed(2);
-    const elementsCount = Math.ceil(len / stepM) + 1;
-    const totalLinearM = elementsCount * wid + len * 3; // стойки/лаги + нижняя и двойная верхняя обвязка
-    const timberM3 = +((totalLinearM * (bMm / 1000) * (hMm / 1000)) * 1.12).toFixed(2); // коэф. раскроя 1.12
-    const insulM3 = +(area * (hMm / 1000) * 1.05).toFixed(2);
-    const membraneM2 = +(area * 1.15).toFixed(1); // с нахлёстами 150 мм
-    const fastenersKg = +(area * 0.35).toFixed(1);
-
-    const label = type === "wall" ? "каркасных стен" : "перекрытия / пола по лагам";
-    const items = [
-      { name: `Пиломатериал обрезной ${sec} мм (с коэф. раскроя 1.12)`, unit: "м³", qty: timberM3, price: p.timber_m3 },
-      { name: `Утеплитель базальтовый / минвата толщиной ${hMm} мм`, unit: "м³", qty: insulM3, price: p.insulation_m3 },
-      { name: "Пароизоляция и ветро-влагозащитная мембрана (с нахлёстами)", unit: "м²", qty: membraneM2 * 2, price: p.membrane_m2 },
-      { name: "Гвозди строительные, конструкционные саморезы, скобы", unit: "кг", qty: fastenersKg, price: p.fasteners_kg },
-      { name: `Монтаж ${label} с утеплением и плёнками`, unit: "м²", qty: area, price: p.work_wood_m2 }
-    ];
-
-    const note = "Влажность конструкционной древесины по СП не должна превышать 18–20%. Пароизоляция монтируется строго со стороны тёплого помещения с проклейкой всех стыков бутил-каучуковой лентой.";
-    showResult(`Смета: Устройство ${label}`, "wood", items, note);
-  });
-}
-
-// 4. КРОВЛЯ
-function calcRoof() {
-  checkAccessAndRun(() => {
-    const p = NORMS_DB[currentRegion].prices;
-    const rType = document.getElementById("r_type").value;
-    const len = parseFloat(document.getElementById("r_len").value) || 0;
-    const wid = parseFloat(document.getElementById("r_wid").value) || 0;
-    const angle = parseFloat(document.getElementById("r_angle").value) || 25;
-    const cov = document.getElementById("r_cov").value;
-
-    const rad = (angle * Math.PI) / 180;
-    const slopeLen = (rType === "gable" ? wid / 2 : wid) / Math.cos(rad) + 0.5; // +0.5 м карнизный свес
-    const fullLen = len + 1.0; // +0.5 м фронтонные свесы с каждой стороны
-    const slopes = rType === "gable" ? 2 : 1;
-    const roofArea = +(fullLen * slopeLen * slopes).toFixed(2);
-    const sheetArea = +(roofArea * 1.12).toFixed(2); // +12% на боковые и продольные нахлёсты
-
-    const raftersCount = Math.ceil(fullLen / 0.6) + 1;
-    const timberM3 = +((raftersCount * slopeLen * 0.05 * 0.15 + roofArea * 0.015) * 1.1).toFixed(2);
-    const covName = cov === "prof" ? "Профлист кровельный С20 / НС35 (с учётом нахлёстов)" : "Металлочерепица 0.5 мм (с учётом нахлёстов)";
-
-    const items = [
-      { name: covName, unit: "м²", qty: sheetArea, price: p.roof_sheet_m2 },
-      { name: "Стропильная система 50×150 мм + обрешётка и контробрешётка", unit: "м³", qty: timberM3, price: p.timber_m3 },
-      { name: "Супердиффузионная гидроизоляционная мембрана", unit: "м²", qty: +(roofArea * 1.15).toFixed(1), price: p.membrane_m2 },
-      { name: "Монтаж стропильной системы, пирога и кровельного покрытия", unit: "м²", qty: roofArea, price: p.work_roof_m2 }
-    ];
-
-    const note = "Обязателен вентиляционный зазор (контробрешётка бруском 50×50 мм) между мембраной и обрешёткой для отвода конденсата из подкровельного пространства.";
-    showResult("Смета: Кровельные работы", "roof", items, note);
-  });
-}
-
-// 5. ОТДЕЛКА И ЧЕРНОВЫЕ
-function calcFinish() {
-  checkAccessAndRun(() => {
-    const p = NORMS_DB[currentRegion].prices;
-    const fType = document.getElementById("f_type").value;
-    const area = parseFloat(document.getElementById("f_area").value) || 0;
-    const thick = parseFloat(document.getElementById("f_thick").value) || 0;
-
-    let items = [];
-    if (fType === "screed") {
-      // ~18-20 кг сухой смеси на 1 м2 при слое 10 мм -> 2 кг на 1 мм
-      const bags = Math.ceil((area * thick * 2.0) / 25);
-      items = [
-        { name: `Смесь для стяжки пола М200/М300 (слой ${thick} мм, мешок 25 кг)`, unit: "меш.", qty: bags, price: p.screed_bag },
-        { name: "Устройство цементно-песчаной стяжки по маякам", unit: "м²", qty: area, price: p.work_finish_m2 }
-      ];
-    } else if (fType === "plaster") {
-      // ~9 кг гипсовой смеси на 1 м2 при слое 10 мм -> 0.9 кг на 1 мм
-      const bags = Math.ceil((area * thick * 0.9) / 30);
-      items = [
-        { name: `Штукатурка гипсовая (средний слой ${thick} мм, мешок 30 кг)`, unit: "меш.", qty: bags, price: p.plaster_bag },
-        { name: "Штукатурка стен по маякам с глянцеванием", unit: "м²", qty: area, price: p.work_finish_m2 }
-      ];
-    } else {
-      const sheets = Math.ceil((area / 3.0) * 1.1); // лист 1200x2500 = 3 м2 + 10% подрезка
-      const profiles = Math.ceil(area * 2.8);
-      items = [
-        { name: "Лист гипсокартонный ГКЛ 12.5 мм (2500×1200 мм)", unit: "шт.", qty: sheets, price: p.gkl_sheet },
-        { name: "Профиль стоечный/направляющий ПП 60×27 и ПН 28×27", unit: "м.п.", qty: profiles, price: p.profile_m },
-        { name: "Монтаж металлического каркаса и обшивка ГКЛ", unit: "м²", qty: area, price: p.work_finish_m2 }
-      ];
-    }
-
-    const note = "Перед нанесением стяжки или штукатурки основание обеспылить и обработать грунтовкой глубокого проникновения. По периметру стяжки обязательна демпферная лента.";
-    showResult("Смета: Черновые и отделочные работы", "finish", items, note);
-  });
-}
-
-// ЭКСПОРТ ЧИСТОГО КП В PDF (ЧЕРЕЗ ОКНО ПЕЧАТИ БРАУЗЕРА / WEBVIEW)
-function exportClientPDF() {
-  const cur = NORMS_DB[currentRegion].currency;
-  const contractor = document.getElementById("contractorName").value.trim();
-  const phone = document.getElementById("contractorPhone").value.trim();
-  const markup = parseFloat(document.getElementById("markupPercent").value) || 0;
+function getClientRows() {
+  const markup = parseFloat(document.getElementById('markupPct').value) || 0;
   const mult = 1 + markup / 100;
-  const today = new Date().toLocaleDateString("ru-RU");
-
-  let rowsHtml = "";
-  let totalClient = 0;
-
-  currentItems.forEach((item, i) => {
-    const clientPrice = +(item.price * mult).toFixed(2);
-    const clientRowSum = +(clientPrice * item.qty).toFixed(2);
-    totalClient += clientRowSum;
-    rowsHtml += `
-      <tr>
-        <td style="text-align:center;">${i + 1}</td>
-        <td>${item.name}</td>
-        <td style="text-align:center;">${item.unit}</td>
-        <td style="text-align:right;">${item.qty}</td>
-        <td style="text-align:right;">${clientPrice.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-        <td style="text-align:right;"><strong>${clientRowSum.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
-      </tr>
-    `;
+  return currentItems.map((it, i) => {
+    const cPrice = +(it.price * mult).toFixed(2);
+    const cSum = +(it.qty * cPrice).toFixed(2);
+    return {
+      num: i + 1,
+      name: it.name,
+      unit: it.unit,
+      qty: it.qty,
+      price: cPrice,
+      sum: cSum
+    };
   });
-
-  const headerInfo = (contractor || phone)
-    ? `<div style="margin-bottom:14px; font-size:13px;">
-         ${contractor ? `<div><strong>Исполнитель:</strong> ${contractor}</div>` : ""}
-         ${phone ? `<div><strong>Телефон для связи:</strong> ${phone}</div>` : ""}
-       </div>`
-    : "";
-
-  const win = window.open("", "_blank");
-  win.document.write(`
-    <!DOCTYPE html>
-    <html lang="ru">
-    <head>
-      <meta charset="UTF-8" />
-      <title>Коммерческое предложение от ${today}</title>
-      <style>
-        body { font-family: Arial, sans-serif; color: #111; padding: 24px; font-size: 13px; }
-        h1 { font-size: 18px; margin: 0 0 6px 0; }
-        .sub { color: #555; margin-bottom: 16px; font-size: 12px; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-        th, td { border: 1px solid #ccc; padding: 7px 8px; }
-        th { background: #f3f4f6; text-align: left; }
-        .total { text-align: right; font-size: 16px; font-weight: bold; margin-bottom: 24px; }
-        .footer { border-top: 1px solid #ddd; padding-top: 8px; font-size: 11px; color: #777; text-align: right; }
-      </style>
-    </head>
-    <body>
-      <h1>КОММЕРЧЕСКОЕ ПРЕДЛОЖЕНИЕ (РАСЧЁТ СТОИМОСТИ)</h1>
-      <div class="sub">${currentTitle} · Дата формирования: ${today}</div>
-      ${headerInfo}
-      <table>
-        <thead>
-          <tr>
-            <th style="width:32px; text-align:center;">№</th>
-            <th>Наименование работ и материалов</th>
-            <th style="width:50px; text-align:center;">Ед.</th>
-            <th style="width:65px; text-align:right;">Кол-во</th>
-            <th style="width:85px; text-align:right;">Цена (${cur})</th>
-            <th style="width:95px; text-align:right;">Сумма (${cur})</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-      <div class="total">ИТОГО К ОПЛАТЕ: ${totalClient.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}</div>
-      <div class="footer">Сформировано в калькуляторе ${APP_CONFIG.CHANNEL_TAG}</div>
-      <script>window.onload = function() { window.print(); };</script>
-    </body>
-    </html>
-  `);
-  win.document.close();
 }
 
-// ЭКСПОРТ РЕДАКТИРУЕМОГО EXCEL (.XLSX) С ЖИВЫМИ ФОРМУЛАМИ ДЛЯ ПРОРАБА
-function exportExcel() {
-  const cur = NORMS_DB[currentRegion].currency;
-  const markup = parseFloat(document.getElementById("markupPercent").value) || 0;
-  const contractor = document.getElementById("contractorName").value.trim();
-  const phone = document.getElementById("contractorPhone").value.trim();
+function openPrintModal() {
+  const company = (document.getElementById('companyName').value || '').trim();
+  const phone = (document.getElementById('companyPhone').value || '').trim();
+  const curr = NORMS_DB[currentRegion].currency;
+  const rows = getClientRows();
+  const total = rows.reduce((a, r) => a + r.sum, 0);
+  const today = new Date().toLocaleDateString('ru-RU');
 
-  const wsData = [
-    ["СМЕТНЫЙ РАСЧЁТ (ДЛЯ ПРОРАБА И ЗАКАЗЧИКА)"],
-    [currentTitle],
-    ["Исполнитель:", contractor || "—", "Телефон:", phone || "—"],
-    ["Наценка для клиента (%):", markup / 100],
-    [],
-    ["№", "Наименование позиции", "Ед. изм.", "Кол-во", `Цена себест. (${cur})`, `Сумма себест. (${cur})`, `Цена клиента (${cur})`, `Сумма клиента (${cur})`]
-  ];
+  let modal = document.getElementById('kpPrintModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'kpPrintModal';
+    modal.style.cssText = 'position:fixed;inset:0;background:#ffffff;color:#111827;z-index:9999;overflow-y:auto;padding:16px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;';
+    document.body.appendChild(modal);
+  }
 
-  currentItems.forEach((item, i) => {
-    const r = i + 7; // строка в Excel (1-based)
-    wsData.push([
-      i + 1,
-      item.name,
-      item.unit,
-      item.qty,
-      item.price,
-      { f: `D${r}*E${r}` },
-      { f: `E${r}*(1+$B$4)` },
-      { f: `D${r}*G${r}` }
-    ]);
+  const rowsHtml = rows.map(r => `
+    <tr>
+      <td style="border:1px solid #d1d5db;padding:6px;text-align:center;">${r.num}</td>
+      <td style="border:1px solid #d1d5db;padding:6px;">${r.name}</td>
+      <td style="border:1px solid #d1d5db;padding:6px;text-align:center;">${r.unit}</td>
+      <td style="border:1px solid #d1d5db;padding:6px;text-align:right;">${r.qty}</td>
+      <td style="border:1px solid #d1d5db;padding:6px;text-align:right;">${r.price.toFixed(2)}</td>
+      <td style="border:1px solid #d1d5db;padding:6px;text-align:right;font-weight:600;">${r.sum.toFixed(2)}</td>
+    </tr>
+  `).join('');
+
+  modal.innerHTML = `
+    <div style="max-width:720px;margin:0 auto;">
+      <div class="no-print" style="display:flex;gap:8px;margin-bottom:14px;position:sticky;top:0;background:#fff;padding:8px 0;border-bottom:1px solid #e5e7eb;">
+        <button onclick="document.getElementById('kpPrintModal').style.display='none'" style="flex:1;padding:10px;background:#374151;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer;">← Назад в калькулятор</button>
+        <button onclick="copyKpText()" style="flex:1;padding:10px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer;">Скопировать текстом</button>
+        <button onclick="window.print()" style="flex:1;padding:10px;background:#16a34a;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer;">Печать / PDF</button>
+      </div>
+
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:16px;background:#fff;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111827;padding-bottom:10px;margin-bottom:12px;">
+          <div>
+            <div style="font-size:18px;font-weight:700;">КОММЕРЧЕСКОЕ ПРЕДЛОЖЕНИЕ / СМЕТА</div>
+            <div style="font-size:12px;color:#4b5563;margin-top:2px;">Дата расчёта: ${today}</div>
+          </div>
+          <div style="text-align:right;font-size:13px;">
+            ${company ? `<div style="font-weight:700;">${company}</div>` : ''}
+            ${phone ? `<div>Тел.: ${phone}</div>` : ''}
+          </div>
+        </div>
+
+        <div style="font-size:12px;color:#374151;margin-bottom:10px;">
+          Нормативная база расчёта: <strong>${currentNormTitle}</strong>
+        </div>
+
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead>
+            <tr style="background:#f3f4f6;">
+              <th style="border:1px solid #d1d5db;padding:6px;width:28px;">№</th>
+              <th style="border:1px solid #d1d5db;padding:6px;text-align:left;">Наименование работ / материалов</th>
+              <th style="border:1px solid #d1d5db;padding:6px;width:44px;">Ед.</th>
+              <th style="border:1px solid #d1d5db;padding:6px;width:58px;">Кол-во</th>
+              <th style="border:1px solid #d1d5db;padding:6px;width:72px;">Цена, ${curr}</th>
+              <th style="border:1px solid #d1d5db;padding:6px;width:82px;">Сумма, ${curr}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+
+        <div style="margin-top:14px;text-align:right;font-size:16px;font-weight:700;">
+          ИТОГО ПО СМЕТЕ: ${total.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${curr}
+        </div>
+
+        <div style="margin-top:18px;padding-top:8px;border-top:1px dashed #d1d5db;font-size:11px;color:#6b7280;text-align:center;">
+          Сформировано в калькуляторе @tverdy_ceh
+        </div>
+      </div>
+    </div>
+  `;
+  modal.style.display = 'block';
+}
+
+function copyTextFallback(text, successMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      alert(successMsg);
+    }).catch(() => {
+      fallbackTextarea(text, successMsg);
+    });
+  } else {
+    fallbackTextarea(text, successMsg);
+  }
+}
+
+function fallbackTextarea(text, successMsg) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try {
+    document.execCommand('copy');
+    alert(successMsg);
+  } catch (e) {
+    alert('Не удалось скопировать автоматически. Выделите текст вручную.');
+  }
+  document.body.removeChild(ta);
+}
+
+function copyKpText() {
+  const company = (document.getElementById('companyName').value || '').trim();
+  const phone = (document.getElementById('companyPhone').value || '').trim();
+  const curr = NORMS_DB[currentRegion].currency;
+  const rows = getClientRows();
+  const total = rows.reduce((a, r) => a + r.sum, 0);
+
+  let lines = ['КОММЕРЧЕСКОЕ ПРЕДЛОЖЕНИЕ / СМЕТА'];
+  if (company) lines.push(`Исполнитель: ${company}`);
+  if (phone) lines.push(`Телефон: ${phone}`);
+  lines.push(`Нормы: ${currentNormTitle}`);
+  lines.push('--------------------------------');
+  rows.forEach(r => {
+    lines.push(`${r.num}. ${r.name} — ${r.qty} ${r.unit} × ${r.price.toFixed(2)} = ${r.sum.toFixed(2)} ${curr}`);
+  });
+  lines.push('--------------------------------');
+  lines.push(`ИТОГО: ${total.toFixed(2)} ${curr}`);
+  lines.push('Сформировано в калькуляторе @tverdy_ceh');
+
+  copyTextFallback(lines.join('\n'), 'Готовая смета скопирована! Вставьте её в чат заказчику.');
+}
+
+function copyExcelTable() {
+  const curr = NORMS_DB[currentRegion].currency;
+  const markup = parseFloat(document.getElementById('markupPct').value) || 0;
+  const mult = 1 + markup / 100;
+
+  let tsv = [`№\tНаименование\tЕд.\tКол-во\tЦена закупки (${curr})\tСумма закупки (${curr})\tЦена для клиента (${curr})\tСумма для клиента (${curr})`];
+  currentItems.forEach((it, i) => {
+    const bSum = (it.qty * it.price).toFixed(2).replace('.', ',');
+    const cPrice = (it.price * mult).toFixed(2).replace('.', ',');
+    const cSum = (it.qty * it.price * mult).toFixed(2).replace('.', ',');
+    const qStr = String(it.qty).replace('.', ',');
+    const pStr = String(it.price).replace('.', ',');
+    tsv.push(`${i + 1}\t${it.name}\t${it.unit}\t${qStr}\t${pStr}\t${bSum}\t${cPrice}\t${cSum}`);
   });
 
-  const lastRow = currentItems.length + 6;
-  const totalRow = lastRow + 1;
-  wsData.push([
-    "", "ИТОГО:", "", "", "",
-    { f: `SUM(F7:F${lastRow})` },
-    "",
-    { f: `SUM(H7:H${lastRow})` }
-  ]);
-  wsData.push([]);
-  wsData.push([`Сформировано в калькуляторе ${APP_CONFIG.CHANNEL_TAG}`]);
-
-  const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.aoa_to_sheet(wsData);
-  ws["!cols"] = [{ wch: 5 }, { wch: 46 }, { wch: 8 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }];
-  XLSX.utils.book_append_sheet(wb, ws, "Смета");
-  XLSX.writeFile(wb, `Smeta_Tverdy_Ceh_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  copyTextFallback(
+    tsv.join('\n'),
+    'Таблица скопирована для Excel / Google Таблиц! Откройте таблицу и нажмите «Вставить» — все цифры встанут по столбцам.'
+  );
 }
+
+// Переопределяем функции скачивания под мобильный Telegram WebApp
+window.downloadPDF = openPrintModal;
+window.downloadExcel = copyExcelTable;
+
+function openPaywall() {
+  document.getElementById('paywallModal').style.display = 'flex';
+}
+
+function closePaywall() {
+  document.getElementById('paywallModal').style.display = 'none';
+}
+
+function buyPlan(plan) {
+  if (tg) {
+    tg.sendData(JSON.stringify({ action: 'buy_stars', plan: plan }));
+    tg.close();
+  } else {
+    alert('Оплата Telegram Stars работает при запуске внутри бота @tverdy_ceh_calc_bot.');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', initApp);
