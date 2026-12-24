@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Твёрдый Цех · Прораб-Сметчик PRO</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-container">
+    <header class="app-header">
+      <div class="header-top">
+        <div class="logo-title">ТВЁРДЫЙ ЦЕХ</div>
+        <span class="badge badge-pro">СН / СП</span>
+      </div>
+      <div class="region-switch">
+        <button id="btnRB" class="reg-btn active" onclick="setRegion('RB')">🇧🇾 РБ (BYN / СН)</button>
+        <button id="btnRF" class="reg-btn" onclick="setRegion('RF')">🇷🇺 РФ (RUB / СП)</button>
+      </div>
+    </header>
+
+    <nav class="tabs-nav">
+      <button class="tab-btn active" onclick="switchTab('concrete', this)">Бетон</button>
+      <button class="tab-btn" onclick="switchTab('masonry', this)">Кладка</button>
+      <button class="tab-btn" onclick="switchTab('wood', this)">Каркас</button>
+      <button class="tab-btn" onclick="switchTab('roof', this)">Кровля</button>
+      <button class="tab-btn" onclick="switchTab('finish', this)">Отделка</button>
+    </nav>
+
+    <!-- 1. БЕТОН И ФУНДАМЕНТЫ -->
+    <section id="tab-concrete" class="calc-section active">
+      <h2>1. Бетон и фундаменты</h2>
+      <div class="form-group">
+        <label for="c_type">Тип конструкции</label>
+        <select id="c_type" onchange="updateConcreteFields()">
+          <option value="strip">Ленточный фундамент</option>
+          <option value="slab">Монолитная плита</option>
+          <option value="piles">Буронабивные сваи</option>
+          <option value="pile_grillage">Свайно-ростверковый фундамент</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label id="lbl_c_len" for="c_len">Длина / периметр ленты (м)</label>
+        <input id="c_len" type="number" step="0.1" value="32" />
+      </div>
+
+      <div class="form-group">
+        <label id="lbl_c_wid" for="c_wid">Ширина ленты (м)</label>
+        <input id="c_wid" type="number" step="0.05" value="0.4" />
+      </div>
+
+      <div class="form-group">
+        <label id="lbl_c_hei" for="c_hei">Высота ленты (м)</label>
+        <input id="c_hei" type="number" step="0.05" value="0.8" />
+      </div>
+
+      <!-- Дополнительные поля для ростверка -->
+      <div id="c_grillage_group" class="hidden">
+        <div class="form-group">
+          <label for="c_g_len">Длина / периметр ростверка (м)</label>
+          <input id="c_g_len" type="number" step="0.1" value="36" />
+        </div>
+
+        <div class="form-group">
+          <label for="c_g_wid">Ширина ростверка (м)</label>
+          <input id="c_g_wid" type="number" step="0.05" value="0.4" />
+        </div>
+
+        <div class="form-group">
+          <label for="c_g_hei">Высота ростверка (м)</label>
+          <input id="c_g_hei" type="number" step="0.05" value="0.5" />
+        </div>
+
+        <div class="form-group">
+          <label for="c_g_bars">Рабочих стержней в ростверке</label>
+          <select id="c_g_bars">
+            <option value="4" selected>4 стержня (2 сверху + 2 снизу)</option>
+            <option value="6">6 стержней (3 сверху + 3 снизу)</option>
+            <option value="8">8 стержней (4 сверху + 4 снизу)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="c_rebar">Диаметр рабочей арматуры (мм)</label>
+        <select id="c_rebar">
+          <option value="6">Ø 6 мм (А500С / А240)</option>
+          <option value="8">Ø 8 мм (А500С)</option>
+          <option value="10">Ø 10 мм (А500С)</option>
+          <option value="12" selected>Ø 12 мм (А500С)</option>
+          <option value="14">Ø 14 мм (А500С)</option>
+        </select>
+      </div>
+
+      <!-- Поля для пространственного каркаса (лента / сваи) -->
+      <div id="c_cage_group">
+        <div class="form-group">
+          <label id="lbl_c_bars" for="c_bars">Количество рабочих стержней в сечении</label>
+          <select id="c_bars">
+            <option value="4" selected>4 стержня (2 сверху + 2 снизу)</option>
+            <option value="6">6 стержней (3 сверху + 3 снизу)</option>
+            <option value="8">8 стержней (4 сверху + 4 снизу)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="c_stirrup">Диаметр поперечных хомутов / колец (мм)</label>
+          <select id="c_stirrup">
+            <option value="6" selected>Ø 6 мм (А240 / А500С)</option>
+            <option value="8">Ø 8 мм (А240 / А500С)</option>
+            <option value="10">Ø 10 мм (А500С)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="c_stirrup_step">Шаг хомутов / колец (мм)</label>
+          <select id="c_stirrup_step">
+            <option value="200">200 мм (усиленный)</option>
+            <option value="300" selected>300 мм (стандарт)</option>
+            <option value="400">400 мм</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Поле для монолитной плиты -->
+      <div id="c_slab_group" class="hidden">
+        <div class="form-group">
+          <label for="c_mesh_step">Шаг ячейки сетки (2 слоя, мм)</label>
+          <select id="c_mesh_step">
+            <option value="150">150 × 150 мм</option>
+            <option value="200" selected>200 × 200 мм (стандарт)</option>
+            <option value="250">250 × 250 мм</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="c_season">Сезон бетонирования</label>
+        <select id="c_season">
+          <option value="summer">Лето (выше +5 °C)</option>
+          <option value="winter">Зима (прогрев ПНСВ)</option>
+        </select>
+      </div>
+
+      <button class="calc-btn" onclick="calcConcrete()">Рассчитать по нормам</button>
+    </section>
+
+    <!-- 2. СТЕНЫ И КЛАДКА -->
+    <section id="tab-masonry" class="calc-section">
+      <h2>2. Стены и кладка</h2>
+      <div class="form-group">
+        <label for="m_mat">Материал стен</label>
+        <select id="m_mat">
+          <option value="gas">Газосиликатный блок (на клей)</option>
+          <option value="brick">Кирпич рядовой (на раствор)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="m_perim">Периметр стен (м)</label>
+        <input id="m_perim" type="number" step="0.1" value="36" />
+      </div>
+      <div class="form-group">
+        <label for="m_hei">Высота стен (м)</label>
+        <input id="m_hei" type="number" step="0.1" value="3.0" />
+      </div>
+      <div class="form-group">
+        <label for="m_thick">Толщина стены (м)</label>
+        <input id="m_thick" type="number" step="0.05" value="0.3" />
+      </div>
+      <div class="form-group">
+        <label for="m_open">Площадь проёмов (м²)</label>
+        <input id="m_open" type="number" step="0.5" value="12" />
+      </div>
+      <button class="calc-btn" onclick="calcMasonry()">Рассчитать по нормам</button>
+    </section>
+
+    <!-- 3. ДЕРЕВО И КАРКАСЫ -->
+    <section id="tab-wood" class="calc-section">
+      <h2>3. Дерево и каркасы</h2>
+      <div class="form-group">
+        <label for="w_type">Конструктив</label>
+        <select id="w_type">
+          <option value="wall">Каркасные стены</option>
+          <option value="floor">Перекрытие / пол по лагам</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="w_len">Длина / периметр (м)</label>
+        <input id="w_len" type="number" step="0.1" value="24" />
+      </div>
+      <div class="form-group">
+        <label for="w_wid">Высота стен / ширина пола (м)</label>
+        <input id="w_wid" type="number" step="0.1" value="2.7" />
+      </div>
+      <div class="form-group">
+        <label for="w_step">Шаг стоек / лаг (мм)</label>
+        <select id="w_step">
+          <option value="300">300 мм</option>
+          <option value="400">400 мм</option>
+          <option value="600" selected>600 мм</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="w_sec">Сечение доски</label>
+        <select id="w_sec">
+          <option value="50x100">50 × 100 мм</option>
+          <option value="50x150" selected>50 × 150 мм</option>
+          <option value="50x200">50 × 200 мм</option>
+        </select>
+      </div>
+      <button class="calc-btn" onclick="calcWood()">Рассчитать по нормам</button>
+    </section>
+
+    <!-- 4. КРОВЛЯ -->
+    <section id="tab-roof" class="calc-section">
+      <h2>4. Кровля</h2>
+      <div class="form-group">
+        <label for="r_type">Тип кровли</label>
+        <select id="r_type">
+          <option value="single">Односкатная</option>
+          <option value="gable" selected>Двускатная</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="r_len">Длина по коньку (м)</label>
+        <input id="r_len" type="number" step="0.1" value="9.0" />
+      </div>
+      <div class="form-group">
+        <label for="r_wid">Ширина проекции дома (м)</label>
+        <input id="r_wid" type="number" step="0.1" value="6.0" />
+      </div>
+      <div class="form-group">
+        <label for="r_angle">Угол наклона (градусы)</label>
+        <input id="r_angle" type="number" step="1" value="25" />
+      </div>
+      <div class="form-group">
+        <label for="r_cov">Покрытие</label>
+        <select id="r_cov">
+          <option value="prof">Профлист С20 / НС35</option>
+          <option value="tile" selected>Металлочерепица</option>
+        </select>
+      </div>
+      <button class="calc-btn" onclick="calcRoof()">Рассчитать по нормам</button>
+    </section>
+
+    <!-- 5. ОТДЕЛКА И ЧЕРНОВЫЕ -->
+    <section id="tab-finish" class="calc-section">
+      <h2>5. Отделка и черновые работы</h2>
+      <div class="form-group">
+        <label for="f_type">Вид работ</label>
+        <select id="f_type">
+          <option value="screed">Цементно-песчаная стяжка</option>
+          <option value="plaster">Гипсовая штукатурка стен</option>
+          <option value="gkl">Облицовка ГКЛ на каркасе</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="f_area">Площадь поверхности (м²)</label>
+        <input id="f_area" type="number" step="0.5" value="65" />
+      </div>
+      <div class="form-group">
+        <label for="f_thick">Средняя толщина слоя (мм)</label>
+        <input id="f_thick" type="number" step="1" value="50" />
+      </div>
+      <button class="calc-btn" onclick="calcFinish()">Рассчитать по нормам</button>
+    </section>
+
+    <!-- БЛОК РЕЗУЛЬТАТА И СМЕТЫ -->
+    <section id="resultBlock" class="result-card hidden">
+      <h3>Редактор сметы и КП для клиента</h3>
+      <div id="normRef" class="norm-ref"></div>
+      <div id="foremanNote" class="foreman-note"></div>
+
+      <div class="kp-meta">
+        <div class="form-group">
+          <label for="contractorName">Исполнитель / Компания (для КП)</label>
+          <input id="contractorName" type="text" placeholder="Например: Твёрдый Цех / ИП Иванов" />
+        </div>
+        <div class="form-group">
+          <label for="contractorPhone">Телефон для связи</label>
+          <input id="contractorPhone" type="text" placeholder="+375 (29) 000-00-00" />
+        </div>
+        <div class="form-group">
+          <label for="markupPercent">Ваша наценка для клиента (%):</label>
+          <input id="markupPercent" type="number" step="1" value="25" oninput="renderEstimateTable()" />
+        </div>
+      </div>
+
+      <p class="table-hint">Нажмите на любую цифру количества или цены в таблице ниже, чтобы скорректировать её перед выгрузкой:</p>
+
+      <div class="table-wrap">
+        <table class="estimate-table">
+          <thead>
+            <tr>
+              <th>Позиция</th>
+              <th>Ед.</th>
+              <th>Кол-во</th>
+              <th>Цена (<span class="cur-label">BYN</span>)</th>
+              <th>Сумма</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="estimateBody"></tbody>
+        </table>
+      </div>
+
+      <button class="add-row-btn" onclick="addCustomRow()">+ Добавить свою строку / допработу</button>
+
+      <div class="totals-box">
+        <div>Себестоимость (база): <strong id="baseTotal">0</strong> <span class="cur-label">BYN</span></div>
+        <div class="client-total-row">Итого для клиента (с наценкой): <strong id="clientTotal">0</strong> <span class="cur-label">BYN</span></div>
+      </div>
+
+      <div class="export-actions">
+        <button class="export-btn pdf-btn" onclick="exportClientPDF()">📄 Сформировать КП для заказчика</button>
+        <button class="export-btn xls-btn" onclick="exportExcel()">📊 Скопировать таблицу для Excel</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="norms_db.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
