@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Твёрдый Цех · Прораб-Сметчик PRO</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-container">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-title">ТВЁРДЫЙ ЦЕХ</span>
+        <span id="modeBadge" class="badge badge-beta">БЕТА-ТЕСТ: БЕСПЛАТНО</span>
+      </div>
+      <div class="region-switch">
+        <button id="btnRB" class="region-btn active" onclick="setRegion('RB')">🇧🇾 РБ (BYN / СН)</button>
+        <button id="btnRF" class="region-btn" onclick="setRegion('RF')">🇷🇺 РФ (RUB / СП)</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab-btn active" onclick="switchTab('concrete', this)">Бетон</button>
+      <button class="tab-btn" onclick="switchTab('masonry', this)">Кладка</button>
+      <button class="tab-btn" onclick="switchTab('wood', this)">Каркас</button>
+      <button class="tab-btn" onclick="switchTab('roof', this)">Кровля</button>
+      <button class="tab-btn" onclick="switchTab('finish', this)">Отделка</button>
+    </nav>
+
+    <main class="content">
+      <section id="tab-concrete" class="calc-section active">
+        <h2>1. Бетон и фундаменты</h2>
+        <div class="form-grid">
+          <label>Тип конструкции
+            <select id="c_type">
+              <option value="strip">Ленточный фундамент</option>
+              <option value="slab">Монолитная плита</option>
+              <option value="piles">Буронабивные сваи</option>
+            </select>
+          </label>
+          <label>Длина / периметр (м)
+            <input type="number" id="c_len" value="32" step="0.1" />
+          </label>
+          <label>Ширина ленты / плиты (м)
+            <input type="number" id="c_wid" value="0.4" step="0.05" />
+          </label>
+          <label>Высота / толщина (м)
+            <input type="number" id="c_hei" value="0.8" step="0.05" />
+          </label>
+          <label>Диаметр арматуры (мм)
+            <select id="c_rebar">
+              <option value="10">Ø 10 мм (А500С)</option>
+              <option value="12" selected>Ø 12 мм (А500С)</option>
+              <option value="14">Ø 14 мм (А500С)</option>
+            </select>
+          </label>
+          <label>Сезон бетонирования
+            <select id="c_season">
+              <option value="summer">Лето (выше +5 °C)</option>
+              <option value="winter">Зима (прогрев ПНСВ)</option>
+            </select>
+          </label>
+        </div>
+        <button class="primary-btn" onclick="calcConcrete()">Рассчитать по нормам</button>
+      </section>
+
+      <section id="tab-masonry" class="calc-section">
+        <h2>2. Стены и кладка</h2>
+        <div class="form-grid">
+          <label>Материал стен
+            <select id="m_mat">
+              <option value="gas">Газосиликатный блок (на клей)</option>
+              <option value="brick">Кирпич рядовой (на раствор)</option>
+            </select>
+          </label>
+          <label>Периметр стен (м)
+            <input type="number" id="m_perim" value="36" step="0.1" />
+          </label>
+          <label>Высота стен (м)
+            <input type="number" id="m_hei" value="3.0" step="0.1" />
+          </label>
+          <label>Толщина стены (м)
+            <input type="number" id="m_thick" value="0.3" step="0.05" />
+          </label>
+          <label>Площадь проёмов (м²)
+            <input type="number" id="m_open" value="12" step="0.5" />
+          </label>
+        </div>
+        <button class="primary-btn" onclick="calcMasonry()">Рассчитать по нормам</button>
+      </section>
+
+      <section id="tab-wood" class="calc-section">
+        <h2>3. Дерево и каркасы</h2>
+        <div class="form-grid">
+          <label>Конструктив
+            <select id="w_type">
+              <option value="wall">Каркасные стены</option>
+              <option value="floor">Перекрытие / пол по лагам</option>
+            </select>
+          </label>
+          <label>Длина / периметр (м)
+            <input type="number" id="w_len" value="24" step="0.1" />
+          </label>
+          <label>Высота стен / ширина пола (м)
+            <input type="number" id="w_wid" value="2.7" step="0.1" />
+          </label>
+          <label>Шаг стоек / лаг (мм)
+            <select id="w_step">
+              <option value="300">300 мм</option>
+              <option value="400">400 мм</option>
+              <option value="600" selected>600 мм</option>
+            </select>
+          </label>
+          <label>Сечение доски
+            <select id="w_sec">
+              <option value="50x100">50 × 100 мм</option>
+              <option value="50x150" selected>50 × 150 мм</option>
+              <option value="50x200">50 × 200 мм</option>
+            </select>
+          </label>
+        </div>
+        <button class="primary-btn" onclick="calcWood()">Рассчитать по нормам</button>
+      </section>
+
+      <section id="tab-roof" class="calc-section">
+        <h2>4. Кровля</h2>
+        <div class="form-grid">
+          <label>Тип кровли
+            <select id="r_type">
+              <option value="single">Односкатная</option>
+              <option value="gable" selected>Двускатная</option>
+            </select>
+          </label>
+          <label>Длина по коньку (м)
+            <input type="number" id="r_len" value="9.0" step="0.1" />
+          </label>
+          <label>Ширина проекции дома (м)
+            <input type="number" id="r_wid" value="6.0" step="0.1" />
+          </label>
+          <label>Угол наклона (градусы)
+            <input type="number" id="r_angle" value="25" step="1" />
+          </label>
+          <label>Покрытие
+            <select id="r_cov">
+              <option value="prof">Профлист С20 / НС35</option>
+              <option value="metal">Металлочерепица</option>
+            </select>
+          </label>
+        </div>
+        <button class="primary-btn" onclick="calcRoof()">Рассчитать по нормам</button>
+      </section>
+
+      <section id="tab-finish" class="calc-section">
+        <h2>5. Отделка и черновые работы</h2>
+        <div class="form-grid">
+          <label>Вид работ
+            <select id="f_type">
+              <option value="screed">Цементно-песчаная стяжка</option>
+              <option value="plaster">Гипсовая штукатурка стен</option>
+              <option value="gkl">Облицовка ГКЛ на каркасе</option>
+            </select>
+          </label>
+          <label>Площадь поверхности (м²)
+            <input type="number" id="f_area" value="65" step="1" />
+          </label>
+          <label>Средняя толщина слоя (мм)
+            <input type="number" id="f_thick" value="50" step="5" />
+          </label>
+        </div>
+        <button class="primary-btn" onclick="calcFinish()">Рассчитать по нормам</button>
+      </section>
+
+      <!-- РЕДАКТОР СМЕТЫ И ВЫГРУЗКА КП -->
+      <section id="resultBlock" class="result-card hidden">
+        <div class="result-head">
+          <h3>Редактор сметы и КП для клиента</h3>
+          <span id="normRef" class="norm-tag"></span>
+        </div>
+
+        <div class="contractor-box">
+          <input type="text" id="contractorName" placeholder="Название компании / Имя мастера (необязательно)" />
+          <input type="text" id="contractorPhone" placeholder="Телефон для связи в КП (необязательно)" />
+          <div class="markup-row">
+            <label>Ваша наценка для клиента (%):
+              <input type="number" id="markupPercent" value="25" min="0" max="300" onchange="renderEstimateTable()" />
+            </label>
+          </div>
+        </div>
+
+        <p class="hint">Нажмите на любую цифру количества или цены в таблице ниже, чтобы скорректировать её перед скачиванием:</p>
+
+        <div class="table-wrap">
+          <table id="estimateTable">
+            <thead>
+              <tr>
+                <th>Позиция</th>
+                <th>Ед.</th>
+                <th>Кол-во</th>
+                <th>Цена (<span class="cur-label">BYN</span>)</th>
+                <th>Сумма</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="estimateBody"></tbody>
+          </table>
+        </div>
+
+        <button class="secondary-btn" onclick="addCustomRow()">+ Добавить свою строку / допработу</button>
+
+        <div class="totals-box">
+          <div>Себестоимость (база): <strong id="baseTotal">0</strong> <span class="cur-label">BYN</span></div>
+          <div class="client-total">Итого для клиента (с наценкой): <strong id="clientTotal">0</strong> <span class="cur-label">BYN</span></div>
+        </div>
+
+        <div id="foremanNote" class="foreman-note"></div>
+
+        <div class="export-actions">
+          <button class="export-btn pdf-btn" onclick="exportClientPDF()">📄 Скачать PDF-КП для заказчика</button>
+          <button class="export-btn xls-btn" onclick="exportExcel()">📊 Скачать Excel (.xlsx) с формулами</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- МОДАЛЬНОЕ ОКНО PAYWALL (TELEGRAM STARS) -->
+    <div id="paywallModal" class="modal hidden">
+      <div class="modal-card">
+        <h3>Лимит бесплатных расчётов исчерпан</h3>
+        <p>Вы использовали 3 тестовых расчёта. Выберите тариф, чтобы формировать безлимитные сметы по нормам СН/СП и выгружать КП в PDF и Excel:</p>
+        <div class="tariff-list">
+          <div class="tariff-item">
+            <div>
+              <strong>Тариф «Объект» (1 месяц)</strong>
+              <small>Полный доступ ко всем 5 модулям и выгрузке PDF/Excel</small>
+            </div>
+            <button class="star-btn" onclick="buyStars('month', 350)">⭐ 350 Stars</button>
+          </div>
+          <div class="tariff-item featured">
+            <div>
+              <strong>Тариф «Прораб PRO» (Навсегда)</strong>
+              <small>Вечный доступ + все будущие разделы без подписок</small>
+            </div>
+            <button class="star-btn" onclick="buyStars('forever', 1150)">⭐ 1 150 Stars</button>
+          </div>
+        </div>
+        <button class="close-modal" onclick="closePaywall()">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="norms_db.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
